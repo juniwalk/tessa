@@ -62,6 +62,8 @@ class TessaPresenter extends Presenter
 ```
 
 Then render styles and scripts in template from Presenter attributes.
+Attributes on already-created child components, including nested components, are
+also included. Components are processed depth-first after their parent.
 
 ```latte
 <!DOCTYPE html>

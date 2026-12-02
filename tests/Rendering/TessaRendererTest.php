@@ -10,6 +10,8 @@ use JuniWalk\Tessa\Enums\Type;
 use JuniWalk\Tessa\Exceptions\AssetTypeException;
 use JuniWalk\Tessa\TessaRenderer;
 use JuniWalk\Tessa\Traits\AssetManager;
+use Nette\ComponentModel\Component;
+use Nette\ComponentModel\Container as ComponentContainer;
 use Nette\Application\UI\Presenter;
 use Nette\DI\Container;
 use Tester\Assert;
@@ -29,6 +31,16 @@ class TessaPresenter extends Presenter
 
 	#[AssetBundle('calendar', true)]
 	public function actionPartial(): void {}
+}
+
+#[AssetBundle('calendar', true)]
+class ClearCalendarComponent extends Component
+{
+}
+
+#[AssetBundle('naja')]
+class NajaComponent extends Component
+{
 }
 
 /**
@@ -92,6 +104,41 @@ final class TessaRendererTest extends TestCase
 		Assert::contains('/assets/fullcalendar.mjs', $output);
 
 		Assert::contains('defer', $output);
+	}
+
+	public function testRenderNestedComponentAssets(): void
+	{
+		$presenter = $this->tessa->getPresenter();
+		$presenter->changeAction('partial');
+		$container = new ComponentContainer;
+		$nested = new ComponentContainer;
+		$nested->addComponent(new NajaComponent, 'naja');
+		$container->addComponent($nested, 'nested');
+		$presenter->addComponent($container, 'container');
+
+		$output = Output::capture(fn() => $this->tessa->renderJs());
+
+		Assert::contains('/assets/fullcalendar.mjs', $output);
+		Assert::contains('/static/najajs-overlay-extension.js', $output);
+		Assert::notContains('/static/defaultjs-script.js', $output);
+	}
+
+
+	public function testNestedClearPreviousAssets(): void
+	{
+		$presenter = $this->tessa->getPresenter();
+		$presenter->changeAction('other');
+		$container = new ComponentContainer;
+		$container->addComponent(new ClearCalendarComponent, 'calendar');
+		$presenter->addComponent($container, 'container');
+		$presenter->addComponent(new NajaComponent, 'naja');
+
+		$output = Output::capture(fn() => $this->tessa->renderJs());
+
+		Assert::notContains('/static/defaultjs-script.js', $output);
+		Assert::notContains('/assets/module.mjs', $output);
+		Assert::contains('/assets/fullcalendar.mjs', $output);
+		Assert::contains('/static/najajs-overlay-extension.js', $output);
 	}
 
 

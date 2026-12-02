@@ -12,6 +12,7 @@ use JuniWalk\Tessa\Enums\Type;
 use JuniWalk\Tessa\Exceptions\AssetTypeException;
 use JuniWalk\Tessa\Module;
 use Nette\ComponentModel\IComponent as Component;
+use Nette\ComponentModel\IContainer as ComponentContainer;
 use Nette\Application\UI\Control;
 use Nette\Application\UI\Presenter;
 use Nette\Http\IRequest as HttpRequest;
@@ -107,10 +108,6 @@ final class TessaRenderer extends Control
 
 		$control = $this->getPresenter();
 		$attrs = $this->findAttributes($control);
-
-		foreach ($control->getComponents() as $component) {
-			$attrs = array_merge($attrs, $this->findAttributes($component));
-		}
 
 		$output = [];
 
@@ -239,6 +236,14 @@ final class TessaRenderer extends Control
 			}
 		}
 
-		return array_map(fn($x) => $x->newInstance(), $attrs);
+		$attrs = array_map(fn($x) => $x->newInstance(), $attrs);
+
+		if ($control instanceof ComponentContainer) {
+			foreach ($control->getComponents() as $component) {
+				$attrs = array_merge($attrs, $this->findAttributes($component));
+			}
+		}
+
+		return $attrs;
 	}
 }
