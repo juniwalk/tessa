@@ -83,6 +83,36 @@ also included. Components are processed depth-first after their parent.
 </html>
 ```
 
+### Lazy component assets with Latte
+
+For Latte 3.1.11 or newer, register the optional extension:
+
+```neon
+latte:
+	extensions:
+		- JuniWalk\Tessa\Bridges\Latte\TessaExtension
+```
+
+Keep using `{control tessa:css}` and `{control tessa:js}` in the head. The
+extension buffers the HTML template body and emits temporary placeholders for
+these calls. Once the layout, includes, and component templates have rendered,
+Tessa replaces the placeholders using attributes from the completed component
+tree. Components remain lazy and the template is rendered only once.
+
+Explicit bundle calls are deferred too. Assets are deduplicated in their final
+HTML order, and `clearPrevious` retains its existing meaning. Nested template
+engines share the same scope through the injected renderer.
+
+This is opt-in and buffers the full page in memory. Direct renderer calls,
+non-HTML templates, and snippet-mode rendering remain immediate. Deferred asset
+discovery is not applied to AJAX snippet payloads or standalone block rendering.
+Do not put asset calls inside persistent fragment caches: placeholders are
+specific to one render, and cached component HTML does not create its components.
+Template or asset-compilation errors discard the buffered output and restore
+the renderer's asset history.
+
+### Explicit bundles
+
 Alternatively you can render specific part of bundle.
 
 ```latte

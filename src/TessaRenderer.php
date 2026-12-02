@@ -18,6 +18,8 @@ use Nette\Application\UI\Presenter;
 use Nette\Http\IRequest as HttpRequest;
 use Nette\Utils\Html;
 use ReflectionClass;
+use RuntimeException;
+use Throwable;
 
 final class TessaRenderer extends Control
 {
@@ -26,6 +28,11 @@ final class TessaRenderer extends Control
 
 	/** @var array<string, bool> */
 	private array $history = [];
+
+	private ?string $placeholderPrefix = null;
+
+	/** @var array<string, array{Type, ?string}> */
+	private array $placeholders = [];
 
 	public function __construct(
 		string $wwwDir,
@@ -40,6 +47,61 @@ final class TessaRenderer extends Control
 	public function clearHistory(): void
 	{
 		$this->history = [];
+	}
+
+
+	/**
+	 * @param callable(): void $render
+	 */
+	public function renderDeferred(callable $render): void
+	{
+		if ($this->placeholderPrefix !== null) {
+			$render();
+			return;
+		}
+
+		$history = $this->history;
+		$level = ob_get_level();
+		$this->placeholderPrefix = 'tessa-'.bin2hex(random_bytes(16));
+
+		ob_start(fn() => '');
+
+		try {
+			$render();
+			if (ob_get_level() !== $level + 1) {
+				throw new RuntimeException('Template changed the output buffer nesting level.');
+			}
+
+			$output = ob_get_clean();
+			if ($output === false) {
+				throw new RuntimeException('Unable to capture template output.');
+			}
+
+			$output = preg_replace_callback(
+				'~<!--'.$this->placeholderPrefix.':\d+-->~',
+				function (array $match): string {
+					[$type, $bundle] = $this->placeholders[$match[0]];
+					return implode(PHP_EOL, $this->collectAssets($type, $bundle)).PHP_EOL;
+				},
+				$output,
+			);
+
+			if ($output === null) {
+				throw new RuntimeException('Unable to resolve asset placeholders: '.preg_last_error_msg());
+			}
+		} catch (Throwable $error) {
+			$this->history = $history;
+			throw $error;
+		} finally {
+			while (ob_get_level() > $level) {
+				ob_end_clean();
+			}
+
+			$this->placeholderPrefix = null;
+			$this->placeholders = [];
+		}
+
+		echo $output;
 	}
 
 
@@ -86,12 +148,14 @@ final class TessaRenderer extends Control
 			throw AssetTypeException::fromType($type);
 		}
 
-		match (true) {
-			isset($bundle) => $this->print(
-				$this->compile($bundle, $type)
-			),
-			default => $this->render($type),
-		};
+		if ($this->placeholderPrefix !== null) {
+			$placeholder = '<!--'.$this->placeholderPrefix.':'.count($this->placeholders).'-->';
+			$this->placeholders[$placeholder] = [$type, $bundle];
+			echo $placeholder;
+			return;
+		}
+
+		$this->print($this->collectAssets($type, $bundle));
 	}
 
 
@@ -100,10 +164,18 @@ final class TessaRenderer extends Control
 	 */
 	public function render(Type|string $type): void
 	{
-		$type = Type::make($type, false) ?? $type;
+		$this->renderType($type);
+	}
 
-		if (!$type instanceof Type) {
-			throw AssetTypeException::fromType($type);
+
+	/**
+	 * @return Html[]
+	 * @throws AssetTypeException
+	 */
+	private function collectAssets(Type $type, ?string $bundle = null): array
+	{
+		if ($bundle !== null) {
+			return $this->compile($bundle, $type);
 		}
 
 		$control = $this->getPresenter();
@@ -120,7 +192,7 @@ final class TessaRenderer extends Control
 			$output = array_merge($output, $assets);
 		}
 
-		$this->print($output);
+		return $output;
 	}
 
 

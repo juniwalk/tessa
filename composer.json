@@ -30,6 +30,7 @@
 	},
 
 	"require-dev": {
+		"latte/latte": "^3.1.11",
 		"nette/bootstrap": "^3.2",
 		"nette/tester": "^2.5",
 		"phpstan/extension-installer": "^1.0",
@@ -42,6 +43,7 @@
 	},
 
 	"suggest": {
+		"latte/latte": "Enables deferred component assets through the Latte extension (requires >=3.1.11).",
 		"scssphp/scssphp": "Enables compiling of SCSS files using ScssFilter."
 	}
 }

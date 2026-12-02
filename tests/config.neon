@@ -8,6 +8,10 @@ extensions:
 services:
 	urlFixerFilter: JuniWalk\Tessa\Filters\UrlFixerFilter(%wwwDir%)
 
+latte:
+	extensions:
+		- JuniWalk\Tessa\Bridges\Latte\TessaExtension
+
 # JuniWalk \ Tessa
 tessa:
 	outputDir: %wwwDir%/static
@@ -34,6 +38,7 @@ tessa:
 	naja:
 		assets:
 			- %wwwDir%/assets/OverlayExtension.js
+			- %wwwDir%/assets/style.css
 
 	calendar:
 		isModule: true
