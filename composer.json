@@ -42,6 +42,11 @@
 		"tracy/tracy": "^2.10"
 	},
 
+	"scripts": {
+		"lint": "phpstan analyze",
+		"test": "tester tests/ -C"
+	},
+
 	"suggest": {
 		"latte/latte": "Enables deferred component assets through the Latte extension (requires >=3.1.11).",
 		"scssphp/scssphp": "Enables compiling of SCSS files using ScssFilter."
