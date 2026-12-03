@@ -111,6 +111,50 @@ specific to one render, and cached component HTML does not create its components
 Template or asset-compilation errors discard the buffered output and restore
 the renderer's asset history.
 
+### Import maps
+
+Map JavaScript module specifiers to public files or absolute HTTP(S) URLs:
+
+```neon
+tessa:
+	modules:
+		example: %wwwDir%/assets/module.mjs
+		'library/': 'https://cdn.example.com/library/'
+```
+
+Render the map before any module scripts that use it:
+
+```latte
+{control tessa:importMap}
+{control tessa:js}
+```
+
+A module script can then use `import value from 'example'`. Import maps resolve
+imports; they do not themselves load scripts. Local targets must exist inside
+`%wwwDir%`, including after resolving symlinks. For a prefix ending in `/`,
+the target must be an existing public directory or an HTTP(S) URL also ending
+in `/`. Other local targets must be files. Invalid targets and JSON encoding
+errors throw exceptions.
+
+Map targets are not automatically versioned. For cache busting, use versioned
+deployment directories and use consistent import specifiers: browsers treat
+different URLs, including different query strings, as separate modules.
+Tessa's bundle script tags still include modification times, so avoid loading
+the same file both as a bundle script and through an unversioned import.
+Tessa does not publish or compile mapped files or generate scoped maps. Ensure
+the web server serves local modules with a JavaScript MIME type.
+
+For a nonce-based Content Security Policy, pass the same per-response nonce used
+in the CSP header:
+
+```latte
+{control tessa:importMap $nonce}
+```
+
+With the optional Latte extension, the import map is deferred too, so modules
+registered during rendering are included. Without it, or during snippet
+rendering, registration must happen before the map is rendered.
+
 ### Explicit bundles
 
 Alternatively you can render specific part of bundle.

@@ -19,6 +19,10 @@ tessa:
 	filters:
 		- @urlFixerFilter
 
+	modules:
+		example: %wwwDir%/assets/module.mjs
+		'0': 'https://example.test/module.mjs?one=1&two=2'
+
 	default:
 		assets:
 			- %wwwDir%/assets/module.mjs

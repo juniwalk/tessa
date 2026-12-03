@@ -7,9 +7,11 @@
 
 use JuniWalk\Tessa\Attributes\AssetBundle;
 use JuniWalk\Tessa\Bridges\Latte\TessaExtension as TessaLatteExtension;
+use JuniWalk\Tessa\BundleManager;
 use JuniWalk\Tessa\Enums\Type;
 use JuniWalk\Tessa\Exceptions\AssetTypeException;
 use JuniWalk\Tessa\Exceptions\BundleNotFoundException;
+use JuniWalk\Tessa\Module;
 use JuniWalk\Tessa\TessaRenderer;
 use JuniWalk\Tessa\Traits\AssetManager;
 use Latte\Engine;
@@ -250,6 +252,30 @@ final class TessaRendererTest extends TestCase
 			'#^<head>.*?/static/najajs-overlay-extension\.js.*?</head><body>\s*</body>$#s',
 			$latte->renderToString('page'),
 		);
+	}
+
+
+	public function testDeferredImportMapIncludesLateModules(): void
+	{
+		$manager = $this->container->getByType(BundleManager::class);
+		$latte = $this->createLatte([
+			'page' => '<head>{control tessa:importMap $nonce}{control tessa:js \'module\'}</head><body>{registerModule()}</body>',
+		]);
+		$latte->addFunction('registerModule', function () use ($manager): void {
+			$manager->addModule(new Module('late', AssetsStorage.'/fullcalendar.mjs'));
+		});
+
+		$output = $latte->renderToString('page', ['nonce' => 'test-nonce']);
+		Assert::match('#^<head><script type="importmap" nonce="test-nonce">(.*?)</script>\\s*<script type="module"#s', $output);
+		preg_match('#<script type="importmap" nonce="test-nonce">(.*?)</script>#s', $output, $match);
+		Assert::same([
+			'imports' => [
+				'example' => '/assets/module.mjs',
+				'0' => 'https://example.test/module.mjs?one=1&two=2',
+				'late' => '/assets/fullcalendar.mjs',
+			],
+		], json_decode($match[1], true, flags: JSON_THROW_ON_ERROR));
+		Assert::notContains('<!--tessa-', $output);
 	}
 
 

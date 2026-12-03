@@ -65,7 +65,7 @@ final class TessaExtension extends CompilerExtension
 
 		foreach ($config->modules as $moduleName => $path) {
 			$manager->addSetup('addModule', [new Statement(Module::class, [
-				'name' => $moduleName,
+				'name' => (string) $moduleName,
 				'path' => $path,
 			])]);
 		}

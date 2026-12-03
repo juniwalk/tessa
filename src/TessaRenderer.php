@@ -10,7 +10,7 @@ namespace JuniWalk\Tessa;
 use JuniWalk\Tessa\Attributes\AssetBundle;
 use JuniWalk\Tessa\Enums\Type;
 use JuniWalk\Tessa\Exceptions\AssetTypeException;
-use JuniWalk\Tessa\Module;
+use InvalidArgumentException;
 use Nette\ComponentModel\IComponent as Component;
 use Nette\ComponentModel\IContainer as ComponentContainer;
 use Nette\Application\UI\Control;
@@ -31,7 +31,7 @@ final class TessaRenderer extends Control
 
 	private ?string $placeholderPrefix = null;
 
-	/** @var array<string, array{Type, ?string}> */
+	/** @var array<string, array{?Type, ?string}> */
 	private array $placeholders = [];
 
 	public function __construct(
@@ -81,6 +81,10 @@ final class TessaRenderer extends Control
 				'~<!--'.$this->placeholderPrefix.':\d+-->~',
 				function (array $match): string {
 					[$type, $bundle] = $this->placeholders[$match[0]];
+					if ($type === null) {
+						return $this->createImportMap($bundle);
+					}
+
 					return implode(PHP_EOL, $this->collectAssets($type, $bundle)).PHP_EOL;
 				},
 				$output,
@@ -117,23 +121,14 @@ final class TessaRenderer extends Control
 	}
 
 
-	public function renderImportMap(): void
+	public function renderImportMap(?string $nonce = null): void
 	{
-		if (!$modules = $this->bundleManager->getModules()) {
+		if ($this->placeholderPrefix !== null) {
+			$this->addPlaceholder(null, $nonce);
 			return;
 		}
 
-		foreach ($modules as $name => $module) {
-			$modules[$name] = $this->createFilePath($module);
-		}
-
-		$importmap = json_encode(['imports' => $modules], JSON_PRETTY_PRINT);
-
-		if (!$importmap) {
-			return;
-		}
-
-		echo Html::el('script type="importmap"', $importmap).PHP_EOL;
+		echo $this->createImportMap($nonce);
 	}
 
 
@@ -149,13 +144,83 @@ final class TessaRenderer extends Control
 		}
 
 		if ($this->placeholderPrefix !== null) {
-			$placeholder = '<!--'.$this->placeholderPrefix.':'.count($this->placeholders).'-->';
-			$this->placeholders[$placeholder] = [$type, $bundle];
-			echo $placeholder;
+			$this->addPlaceholder($type, $bundle);
 			return;
 		}
 
 		$this->print($this->collectAssets($type, $bundle));
+	}
+
+
+	private function addPlaceholder(?Type $type, ?string $bundle): void
+	{
+		$placeholder = '<!--'.$this->placeholderPrefix.':'.count($this->placeholders).'-->';
+		$this->placeholders[$placeholder] = [$type, $bundle];
+		echo $placeholder;
+	}
+
+
+	private function createImportMap(?string $nonce): string
+	{
+		$modules = $this->bundleManager->getModules();
+		if (!$modules) {
+			return '';
+		}
+
+		$imports = [];
+		foreach ($modules as $name => $module) {
+			$name = (string) $name;
+			if ($name === '') {
+				throw new InvalidArgumentException('Import map specifiers must not be empty.');
+			}
+
+			$imports[$name] = $this->createModulePath($module, str_ends_with($name, '/'));
+		}
+
+		$json = json_encode(
+			['imports' => (object) $imports],
+			JSON_PRETTY_PRINT | JSON_HEX_TAG | JSON_THROW_ON_ERROR,
+		);
+
+		$html = Html::el('script type="importmap"')->setHtml($json);
+		if ($nonce !== null) {
+			$html->setAttribute('nonce', $nonce);
+		}
+
+		return $html.PHP_EOL;
+	}
+
+
+	private function createModulePath(Module $module, bool $prefix): string
+	{
+		$path = $module->getPath();
+		if (preg_match('~^https?://~i', $path)) {
+			if (!filter_var($path, FILTER_VALIDATE_URL) || ($prefix && !str_ends_with($path, '/'))) {
+				throw new InvalidArgumentException("Invalid import map URL for '{$module->getName()}'.");
+			}
+
+			return $path;
+		}
+
+		$pathEnd = strcspn($path, '?#');
+		$file = substr($path, 0, $pathEnd);
+		$suffix = substr($path, $pathEnd);
+		$root = realpath($this->wwwDir);
+		$resolved = realpath($file);
+
+		if ($root === false || $resolved === false
+			|| ($resolved !== $root && !str_starts_with($resolved, rtrim($root, DIRECTORY_SEPARATOR).DIRECTORY_SEPARATOR))
+			|| ($prefix ? !is_dir($resolved) || !str_ends_with($file, '/') || $suffix !== '' : !is_file($resolved))) {
+			throw new InvalidArgumentException("Import map target for '{$module->getName()}' must be an existing public ".($prefix ? 'directory ending in /' : 'file').".");
+		}
+
+		$relative = $resolved === $root ? '' : substr($resolved, strlen(rtrim($root, DIRECTORY_SEPARATOR)) + 1);
+		$url = $this->basePath.implode('/', array_map(rawurlencode(...), explode(DIRECTORY_SEPARATOR, $relative)));
+		if ($prefix) {
+			return $relative === '' ? $url : $url.'/';
+		}
+
+		return $url.$suffix;
 	}
 
 
@@ -271,7 +336,7 @@ final class TessaRenderer extends Control
 	}
 
 
-	private function createFilePath(Asset|Module $asset): string
+	private function createFilePath(Asset $asset): string
 	{
 		return str_replace($this->wwwDir, $this->basePath, $asset->getPath());
 	}
